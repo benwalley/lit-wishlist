@@ -83,9 +83,6 @@ export class ListViewContainer extends observeState(LitElement) {
         return [
             buttonStyles,
             css`
-                :host {
-                    padding-bottom: var(--spacing-large);
-                }
                 .list-header {
                     display: grid;
                     grid-template-columns: auto 1fr;
@@ -218,7 +215,7 @@ export class ListViewContainer extends observeState(LitElement) {
                     display: grid;
                     grid-template-columns: repeat(1, 1fr);
                     gap: var(--spacing-normal);
-                    padding: 0 var(--spacing-normal);
+                    padding: 0 var(--spacing-normal) var(--spacing-large);
                     max-width: 1400px;
                 }
 

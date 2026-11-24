@@ -1,18 +1,20 @@
 import { customFetch } from "../fetchHelpers.js";
 
 /**
- * AsyncItemFetch - Handles long-running item fetch operations using async job pattern
+ * AsyncItemFetch - Fetches product details for a URL
  *
- * This class manages the async API flow:
- * 1. Start a job and get immediate jobId response
- * 2. Poll for job status with exponential backoff
+ * This class manages the API flow:
+ * 1. Start the fetch. Most stores are handled by the backend's fast path and the
+ *    data comes back in this first response (status 'completed').
+ * 2. Otherwise the backend returns a jobId — poll for status with backoff
  * 3. Handle completed/failed/timeout scenarios
  */
 export class AsyncItemFetch {
     constructor() {
-        this.maxAttempts = 60; // ~2 minutes max with exponential backoff
-        this.baseDelay = 1000; // Start with 1 second
-        this.maxDelay = 3000; // Cap at 3 seconds
+        this.maxWaitMs = 100000; // Backend jobs time out at 70s; leave headroom
+        this.baseDelay = 700; // First poll quickly
+        this.delayStep = 300; // Then back off...
+        this.maxDelay = 2500; // ...up to this
     }
 
     /**
@@ -27,8 +29,13 @@ export class AsyncItemFetch {
 
         // 1. Start the job
         const startResponse = await this.startJob(url);
-        if (!startResponse.success) {
-            throw new Error(startResponse.error || 'Failed to start job');
+        if (!startResponse?.success) {
+            throw new Error(startResponse?.message || startResponse?.error || 'Failed to start job');
+        }
+
+        // Fast path: the backend already has the data
+        if (startResponse.status === 'completed' && startResponse.data) {
+            return startResponse.data;
         }
 
         // 2. Poll for status until completion
@@ -62,13 +69,14 @@ export class AsyncItemFetch {
      */
     async pollJobStatus(jobId) {
         let attempts = 0;
+        const deadline = Date.now() + this.maxWaitMs;
 
-        while (attempts < this.maxAttempts) {
+        while (Date.now() < deadline) {
             try {
                 const response = await customFetch(`/itemFetch/status/${jobId}`, {}, true);
 
-                if (!response.success) {
-                    throw new Error(response.error || 'Failed to check job status');
+                if (!response?.success) {
+                    throw new Error(response?.message || response?.error || 'Failed to check job status');
                 }
 
                 // Handle different job statuses
@@ -82,7 +90,7 @@ export class AsyncItemFetch {
 
                 // Job is still processing, wait before next poll
                 const delay = Math.min(
-                    this.baseDelay + (attempts * 200),
+                    this.baseDelay + (attempts * this.delayStep),
                     this.maxDelay
                 );
 
@@ -95,7 +103,7 @@ export class AsyncItemFetch {
             }
         }
 
-        throw new Error('Job timed out after maximum attempts');
+        throw new Error('Fetching product details took too long. You can still fill them in manually.');
     }
 
     /**

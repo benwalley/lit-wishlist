@@ -1,6 +1,5 @@
 import {LitElement, html, css} from 'lit';
 import buttonStyles from '../../css/buttons.js'
-import '../../svg/chevron-left.js'
 
 class PriceInput extends LitElement {
     static properties = {
@@ -16,6 +15,8 @@ class PriceInput extends LitElement {
         this.singlePrice = null;
         this.minPrice = null;
         this.maxPrice = null;
+        // Raw text the user typed, so partial values like "12." aren't overwritten on re-render
+        this._rawText = {};
     }
 
     static get styles() {
@@ -34,10 +35,6 @@ class PriceInput extends LitElement {
                     .button {
                         margin-left: auto;
                     }
-
-                    chevron-left-icon {
-                        transform: rotate(-90deg);
-                    }
                 }
                 
                 .two-input-container {
@@ -46,16 +43,6 @@ class PriceInput extends LitElement {
                     gap: var(--spacing-small);
                 }
                 
-                .button-text {
-                    display: none;
-                }
-                
-                @media (min-width: 768px) {
-                    .button-text {
-                        display: block;
-                    }
-                }
-
                 input {
                     padding: 5px;
                     font-size: 1rem;
@@ -75,19 +62,26 @@ class PriceInput extends LitElement {
         this._emitChange();
     }
 
-    _onSinglePriceChange(e) {
-        this.singlePrice = parseFloat(e.target.value) || null;
+    _parsePrice(raw) {
+        const num = parseFloat(raw);
+        return isNaN(num) ? null : num;
+    }
+
+    _onPriceInput(field, e) {
+        const raw = e.target.value;
+        this._rawText[field] = raw;
+        this[field] = this._parsePrice(raw);
         this._emitChange();
     }
 
-    _onMinPriceChange(e) {
-        this.minPrice = parseFloat(e.target.value) || null;
-        this._emitChange();
-    }
-
-    _onMaxPriceChange(e) {
-        this.maxPrice = parseFloat(e.target.value) || null;
-        this._emitChange();
+    // Show what the user typed as long as it still matches the numeric value,
+    // otherwise (e.g. value set from outside) show the numeric value.
+    _displayValue(field) {
+        const raw = this._rawText[field];
+        if (raw !== undefined && this._parsePrice(raw) === this[field]) {
+            return raw;
+        }
+        return this[field] ?? '';
     }
 
     _emitChange() {
@@ -110,11 +104,8 @@ class PriceInput extends LitElement {
             <div class="price-input-container">
                 <div class="header">
                     <strong>Price</strong>
-                    <button @click=${this._toggleMode} class="button small-link-button">
-                    <span class="button-text">
+                    <button type="button" @click=${this._toggleMode} class="button small-link-button">
                         ${this.isRange ? 'Switch to Single Price' : 'Switch to Range'}
-                    </span>
-                        <chevron-left-icon></chevron-left-icon>
                     </button>
                 </div>
                 
@@ -125,15 +116,15 @@ class PriceInput extends LitElement {
                                         class="small-input"
                                         type="number"
                                         placeholder="Min Price"
-                                        .value=${this.minPrice ?? ''}
-                                        @input=${this._onMinPriceChange}
+                                        .value=${this._displayValue('minPrice')}
+                                        @input=${(e) => this._onPriceInput('minPrice', e)}
                                 ></custom-input>
                                 <custom-input
                                         class="small-input"
                                         type="number"
                                         placeholder="Max Price"
-                                        .value=${this.maxPrice ?? ''}
-                                        @input=${this._onMaxPriceChange}
+                                        .value=${this._displayValue('maxPrice')}
+                                        @input=${(e) => this._onPriceInput('maxPrice', e)}
                                 ></custom-input>
                             </div>
                             
@@ -143,8 +134,8 @@ class PriceInput extends LitElement {
                                     class="single-input"
                                     type="number"
                                     placeholder="Price"
-                                    .value=${this.singlePrice ?? ''}
-                                    @input=${this._onSinglePriceChange}
+                                    .value=${this._displayValue('singlePrice')}
+                                    @input=${(e) => this._onPriceInput('singlePrice', e)}
                             ></custom-input>
                         `}
             </div>

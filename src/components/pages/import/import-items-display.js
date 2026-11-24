@@ -6,6 +6,7 @@ import '../../global/custom-image.js';
 import '../../global/custom-toggle.js';
 import '../../../svg/world.js';
 import '../../../svg/lock.js';
+import { currencyHelper } from '../../../helpers.js';
 
 class ImportItemsDisplay extends observeState(LitElement) {
     static get properties() {
@@ -100,12 +101,18 @@ class ImportItemsDisplay extends observeState(LitElement) {
                     box-shadow: var(--shadow-1-soft);
                 }
 
-                custom-image {
+                custom-image,
+                .remote-image {
                     width: 100%;
                     aspect-ratio: 1.25/1;
                     display: flex;
                     border-radius: var(--border-radius-small);
                     overflow: hidden;
+                }
+
+                .remote-image {
+                    object-fit: contain;
+                    background: var(--background-light-light);
                 }
 
                 .item-content {
@@ -270,9 +277,8 @@ class ImportItemsDisplay extends observeState(LitElement) {
         if (!this.importData?.items) return;
 
         this.selectedItems = [...this.importData.items];
-        this.dispatchEvent(new CustomEvent('items-selection-changed', {
-            detail: { selectedItems: this.selectedItems }
-        }));
+        // Include any name/priority/visibility edits made before selecting all
+        this._updateSelectedItemsWithPriorities();
     }
 
     _handleSelectNone() {
@@ -312,7 +318,7 @@ class ImportItemsDisplay extends observeState(LitElement) {
                 ...item,
                 originalName: item.originalName || item.name, // Preserve original name
                 name: editedName !== undefined ? editedName : item.name,
-                priority: priority !== undefined ? priority : 3, // Default priority of 3
+                priority: priority !== undefined ? priority : this._defaultPriority(item),
                 isPublic: isPublic !== undefined ? isPublic : false // Default to public
             };
         });
@@ -324,7 +330,23 @@ class ImportItemsDisplay extends observeState(LitElement) {
 
     _getItemPriority(item) {
         const itemKey = this._getItemKey(item);
-        return this.itemPriorities[itemKey] !== undefined ? this.itemPriorities[itemKey] : 3;
+        return this.itemPriorities[itemKey] !== undefined ? this.itemPriorities[itemKey] : this._defaultPriority(item);
+    }
+
+    /** Use the priority from the source list (e.g. Amazon) when there is one, otherwise 3 */
+    _defaultPriority(item) {
+        return typeof item.priority === 'number' ? item.priority : 3;
+    }
+
+    _renderImage(item) {
+        if (item.imageId) {
+            return html`<custom-image imageId="${item.imageId}"></custom-image>`;
+        }
+        if (item.imageUrl) {
+            // Shown straight from the store; it's downloaded and saved only if the item is imported
+            return html`<img class="remote-image" src="${item.imageUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
+        }
+        return html`<custom-image></custom-image>`;
     }
 
     _getItemName(item) {
@@ -408,7 +430,7 @@ class ImportItemsDisplay extends observeState(LitElement) {
                                 class="item-card ${this._isItemSelected(item) ? 'selected' : ''}"
                                 @click="${(e) => this._handleItemClick(e, item)}"
                             >
-                                <custom-image imageId="${item.imageId}"></custom-image>
+                                ${this._renderImage(item)}
                                 <div class="item-content">
                                     <textarea 
                                         class="item-name-input" 
@@ -419,7 +441,7 @@ class ImportItemsDisplay extends observeState(LitElement) {
                                         rows="2"
                                     ></textarea>
                                     <div class="price-and-public">
-                                        ${item.price ? html`<div class="item-price">$${item.price}</div>` : html`<div></div>`}
+                                        ${item.price ? html`<div class="item-price">${currencyHelper(item.price)}</div>` : html`<div></div>`}
                                         <div class="public-toggle-with-icon">
                                             ${this._getItemIsPublic(item) ? 
                                                     html`

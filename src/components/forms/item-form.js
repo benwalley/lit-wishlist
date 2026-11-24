@@ -491,7 +491,8 @@ export class ItemForm extends observeState(LitElement) {
             // Populate the form with fetched data
             if (data.name) this.itemName = data.name;
             if (data.price) {
-                const priceString = data.price.replace(/[^0-9.-]+/g, '')
+                // Backend sends a plain decimal string (e.g. "1299.99"); strip symbols as a fallback
+                const priceString = String(data.price).replace(/[^0-9.-]+/g, '');
                 this.singlePrice = parseFloat(priceString) || 0;
             }
             if (data.imageId) {

@@ -3,7 +3,7 @@ import { observeState } from 'lit-element-state';
 import '../../global/custom-input.js';
 import '../../global/process-loading-ring.js';
 import buttonStyles from '../../../css/buttons.js';
-import { importAmazonWishlist, importAmazonWishlistAsync } from '../../../helpers/api/import.js';
+import { importWishlistFromUrl } from '../../../helpers/api/import.js';
 import { importCsvWishlistAsync, validateCsvFile } from '../../../helpers/api/csv-import.js';
 import { messagesState } from '../../../state/messagesStore.js';
 import { navigate } from '../../../router/main-router.js';
@@ -17,7 +17,8 @@ class ImportWishlistContainer extends observeState(LitElement) {
             isSubmitting: { type: Boolean },
             importResult: { type: Object },
             showImportReview: { type: Boolean },
-            csvRequirementsExpanded: { type: Boolean }
+            csvRequirementsExpanded: { type: Boolean },
+            progressMessage: { type: String }
         };
     }
 
@@ -291,29 +292,7 @@ class ImportWishlistContainer extends observeState(LitElement) {
         this.showImportReview = false;
         this.csvRequirementsExpanded = false;
 
-        // Loading phases for process-loading-ring
-        this.loadingPhases = [
-            { icon: html`📋`, message: 'Fetching wishlist. This will take about two minutes', duration: 6000 },
-            { icon: html`🔍`, message: 'Parsing HTML structure...', duration: 6000 },
-            { icon: html`🧠`, message: 'Analyzing product data...', duration: 6000 },
-            { icon: html`🎪`, message: 'Flibbertigibbeting...', duration: 6000 },
-            { icon: html`🖼️`, message: 'Extracting images...', duration: 8000 },
-            { icon: html`⏰`, message: 'Taking my time...', duration: 6000 },
-            { icon: html`🚗`, message: 'Stuck in traffic...', duration: 6000 },
-            { icon: html`🏛️`, message: 'Waiting in line at the bank...', duration: 6000 },
-            { icon: html`🍽️`, message: 'Working up an appetite...', duration: 6000 },
-            { icon: html`☕`, message: 'Getting another coffee...', duration: 6000 },
-            { icon: html`🐕`, message: 'Walking the dog...', duration: 6000 },
-            { icon: html`📱`, message: 'Checking social media...', duration: 6000 },
-            { icon: html`🍕`, message: 'Ordering pizza...', duration: 6000 },
-            { icon: html`🧦`, message: 'Looking for matching socks...', duration: 6000 },
-            { icon: html`🐢`, message: 'Moving at turtle speed...', duration: 6000 },
-            { icon: html`🎭`, message: 'Practicing dramatic pauses...', duration: 6000 },
-            { icon: html`🧘`, message: 'Meditating on life choices...', duration: 6000 },
-            { icon: html`🎪`, message: 'Joining the circus...', duration: 6000 },
-            { icon: html`✅`, message: 'Running quality checks...', duration: 6000 },
-            { icon: html`🎯`, message: 'Finalizing import...', duration: 4000 },
-        ];
+        this.progressMessage = '';
     }
 
     _handleUrlChange(e) {
@@ -376,13 +355,15 @@ class ImportWishlistContainer extends observeState(LitElement) {
 
         this.isSubmitting = true;
         this.importResult = null;
+        this.progressMessage = '';
 
         try {
             let response;
 
             if (hasUrl) {
-                // Handle URL import (existing functionality)
-                response = await importAmazonWishlistAsync(this.wishlistUrl.trim());
+                response = await importWishlistFromUrl(this.wishlistUrl.trim(), {
+                    onProgress: (percent, message) => { this.progressMessage = message; }
+                });
             } else if (hasFile) {
                 // Handle CSV import using async pattern
                 response = await importCsvWishlistAsync(this.selectedFile);
@@ -391,7 +372,7 @@ class ImportWishlistContainer extends observeState(LitElement) {
             if (response.success) {
                 this.importResult = response.data;
                 messagesState.addMessage(
-                    `Successfully processed ${response.data.totalItems} items from "${response.data.wishlistTitle || 'CSV file'}"`,
+                    `Found ${response.data.totalItems} items in "${response.data.wishlistTitle || response.data.pageTitle || response.data.fileName || 'your list'}"`,
                     'success'
                 );
 
@@ -414,7 +395,16 @@ class ImportWishlistContainer extends observeState(LitElement) {
     }
 
     _getErrorMessage(response) {
-        return response.publicMessage || 'Failed to import wishlist. Please try again.';
+        const error = typeof response.error === 'string' ? response.error : response.error?.message;
+        return response.publicMessage || error || 'Failed to import wishlist. Please try again.';
+    }
+
+    /** Single phase showing the backend's live progress message */
+    _getLoadingPhases() {
+        const message = this.selectedFile
+            ? 'Reading your CSV file…'
+            : (this.progressMessage || 'Starting the import…');
+        return [{ icon: html`📋`, message, duration: 600000 }];
     }
 
     _showImportReview() {
@@ -539,8 +529,8 @@ class ImportWishlistContainer extends observeState(LitElement) {
                 <div class="loading-backdrop">
                     <process-loading-ring
                         ?show="${this.isSubmitting}"
-                        .phases="${this.loadingPhases}"
-                        duration="120000"
+                        .phases="${this._getLoadingPhases()}"
+                        duration="30000"
                     ></process-loading-ring>
                 </div>
             ` : ''}

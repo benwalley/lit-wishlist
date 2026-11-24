@@ -2,7 +2,7 @@ import { LitElement, html, css } from 'lit';
 import { observeState } from 'lit-element-state';
 import buttonStyles from '../../../css/buttons.js';
 import { bulkCreateItems } from '../../../helpers/api/listItems.js';
-import { customFetch } from '../../../helpers/fetchHelpers.js';
+import { processImportImages } from '../../../helpers/api/import.js';
 import { messagesState } from '../../../state/messagesStore.js';
 import { navigate } from '../../../router/main-router.js';
 import { triggerUpdateList } from '../../../events/eventListeners.js';
@@ -16,6 +16,7 @@ class ImportContainer extends observeState(LitElement) {
             selectedItems: { type: Array },
             selectedListId: { type: String },
             isImporting: { type: Boolean },
+            importStatus: { type: String },
             onBackToForm: { type: Function },
         };
     }
@@ -156,17 +157,31 @@ class ImportContainer extends observeState(LitElement) {
         this.isImporting = true;
 
         try {
+            // Images are only downloaded now, for the items actually being imported
+            const imageUrls = this.selectedItems
+                .filter(item => !item.imageId && item.imageUrl)
+                .map(item => item.imageUrl);
+            let imageIdsByUrl = {};
+            if (imageUrls.length > 0) {
+                this.importStatus = `Saving ${imageUrls.length} image${imageUrls.length === 1 ? '' : 's'}...`;
+                imageIdsByUrl = await processImportImages(imageUrls);
+            }
+            this.importStatus = 'Importing...';
+
             // Transform items to the format expected by bulkCreateItems
-            const transformedItems = this.selectedItems.map(item => ({
-                name: item.name,
-                price: item.price || '',
-                imageIds: [item.imageId || 0],
-                itemLinks: item.linkUrl ? [{ url: item.linkUrl, label: 'Amazon Link' }] : [],
-                notes: item.description || '',
-                priority: item.priority !== undefined ? item.priority : 3,
-                category: '',
-                isPublic: item.isPublic !== undefined ? item.isPublic : false
-            }));
+            const transformedItems = this.selectedItems.map(item => {
+                const imageId = item.imageId || imageIdsByUrl[item.imageUrl];
+                return {
+                    name: item.name,
+                    price: item.price || '',
+                    imageIds: imageId ? [imageId] : [],
+                    itemLinks: item.linkUrl ? [{ url: item.linkUrl, label: item.linkLabel || 'Product Link' }] : [],
+                    notes: item.description || '',
+                    priority: item.priority !== undefined ? item.priority : 3,
+                    category: '',
+                    isPublic: item.isPublic !== undefined ? item.isPublic : false
+                };
+            });
 
             const response = await bulkCreateItems(transformedItems, [this.selectedListId]);
 
@@ -191,6 +206,7 @@ class ImportContainer extends observeState(LitElement) {
             messagesState.addMessage('An unexpected error occurred. Please try again.', 'error');
         } finally {
             this.isImporting = false;
+            this.importStatus = '';
         }
     }
 
@@ -254,7 +270,7 @@ class ImportContainer extends observeState(LitElement) {
                             @click="${this._handleImport}"
                             ?disabled="${!this._canImport()}"
                         >
-                            ${this.isImporting ? 'Importing...' : 'Import Items'}
+                            ${this.isImporting ? (this.importStatus || 'Importing...') : 'Import Items'}
                         </button>
                     </div>
                 </div>
