@@ -11,6 +11,9 @@ import buttonStyles from '../../css/buttons.js'
 import {observeState} from 'lit-element-state';
 import {globalState} from "../../state/globalStore.js";
 import {userState} from "../../state/userStore.js";
+import {navigate} from "../../router/main-router.js";
+import {getParentPath} from "../../helpers/navigationHelpers.js";
+import {markBackNavigation} from "../../helpers/scrollRestoration.js";
 
 export class HeaderContainer extends observeState(LitElement) {
     static properties = {
@@ -23,6 +26,12 @@ export class HeaderContainer extends observeState(LitElement) {
     }
 
     goBack() {
+        const parentPath = getParentPath(window.location.pathname);
+        if (parentPath) {
+            markBackNavigation();
+            navigate(parentPath);
+            return;
+        }
         window.history.back();
     }
 

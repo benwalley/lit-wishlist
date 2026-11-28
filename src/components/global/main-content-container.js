@@ -1,5 +1,6 @@
 import {css, html, LitElement} from 'lit';
 import {initRouter} from "../../router/main-router.js";
+import {initScrollRestoration} from "../../helpers/scrollRestoration.js";
 import {observeState} from 'lit-element-state';
 import {userState} from "../../state/userStore.js";
 import '../global/image-upload/image-cropper.js'
@@ -10,7 +11,13 @@ export class MainContentContainer extends observeState(LitElement) {
     };
 
     async firstUpdated() {
+        this._cleanupScrollRestoration = initScrollRestoration(this);
         initRouter(this.renderRoot);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        this._cleanupScrollRestoration?.();
     }
 
 
